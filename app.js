@@ -18,3 +18,24 @@ function update(){const C=Number($('capacity').value),W0=Number($('initial').val
  const years=['2027','2028','2029','2030'];const base=sim[0];chart('forecast-chart',[{name:'Пополнение за цикл, л/м²',values:years.map(()=>base.U),color:colors[0]}],years);$('forecast-table').innerHTML=years.map(y=>`<tr><td>${y}</td><td>${fmt(base.q)}</td><td>${fmt(base.U)}</td><td>${fmt(base.U*area,2)}</td><td>${fmt(base.L)}</td></tr>`).join('');
 }
 $('controls').addEventListener('input',update);$('controls').addEventListener('submit',e=>{e.preventDefault();update();});$('reset').onclick=()=>{$('capacity').value=30;$('initial').value=0;$('area').value=1;$('scenario').value=0;update();};$('csv').onclick=()=>{const {s,b}=current;const lines=[['Период','Начало','Конец','q','W до','U','A','B','L','O','W конец','Невязка'],...b.rows.map((r,i)=>[r.k,prepared.periods[i].start,prepared.periods[i].end,...['q','prev','U','A','B','L','O','W','error'].map(key=>r[key].toFixed(6).replace('.',','))])];const blob=new Blob(['\uFEFF'+lines.map(x=>x.join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=`scenario-${s+1}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};update();
+
+// Независимый расчёт ближайшего полива: значения в литрах.
+const liveFmt=n=>Number(n).toLocaleString('ru-RU',{maximumFractionDigits:3});
+function liveChart(b){
+ const items=[['Запас до',b.W,'#78968a'],['Долив',b.U,'#27734f'],['Нужно на полив',b.q,'#397cba'],['Будет подано',b.B,'#27734f'],['Остаток',b.end,'#78968a'],['Дефицит',b.L,'#b74b34']];
+ const width=960,height=260,l=66,r=22,t=27,base=216,pw=width-l-r,ph=base-t,upper=Math.max(1,...items.map(x=>x[1]))*1.18;
+ const y=v=>base-v/upper*ph;let svg=`<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="График текущего полива в литрах"><text x="${l}" y="14" font-size="13" fill="#526b64">Объём воды, л</text>`;
+ for(let i=0;i<=4;i++){const v=i*upper/4;svg+=`<line x1="${l}" y1="${y(v)}" x2="${width-r}" y2="${y(v)}" stroke="#dce8e1"/><text x="${l-8}" y="${y(v)+4}" text-anchor="end" font-size="12" fill="#526b64">${liveFmt(v)}</text>`;}
+ items.forEach(([name,v,color],i)=>{const x=l+(i+.5)*pw/items.length,bw=pw/items.length*.54;svg+=`<rect x="${x-bw/2}" y="${y(v)}" width="${bw}" height="${Math.max(0,base-y(v))}" rx="4" fill="${color}"><title>${name}: ${liveFmt(v)} л</title></rect><text x="${x}" y="${y(v)-7}" text-anchor="middle" font-size="14" font-weight="600" fill="#18342d">${liveFmt(v)}</text><text x="${x}" y="${base+22}" text-anchor="middle" font-size="12" fill="#526b64">${name}</text>`;});
+ $('live-chart').innerHTML=svg+'</svg>';
+}
+function updateLive(){
+ const C=Number($('live-capacity').value),W=Number($('live-stock').value),q=Number($('live-demand').value),status=$('live-status');
+ $('live-stock').max=Number.isFinite(C)&&C>0?C:0;
+ $('live-date').textContent='Дата: '+new Date().toLocaleDateString('ru-RU')+'.';
+ if(!$('live-controls').checkValidity()||W>C){status.className='live-status warning';status.textContent='Проверьте значения: вместимость больше 0, запас от 0 до вместимости, потребность неотрицательна.';$('live-metrics').replaceChildren();$('live-chart').replaceChildren();return;}
+ const b=currentIrrigation(q,C,W);status.className='live-status'+(b.L>1e-9?' warning':'');
+ status.textContent=b.L>1e-9?`Долейте ${liveFmt(b.U)} л. За один полив можно подать ${liveFmt(b.B)} л; не хватит ${liveFmt(b.L)} л. Нужна большая ёмкость или дополнительное пополнение во время полива.`:`Для ближайшего полива долейте ${liveFmt(b.U)} л. После этого можно подать все ${liveFmt(b.q)} л.`;
+ $('live-metrics').innerHTML=[['Необходимо долить U',b.U],['Будет подано B',b.B],['Остаток W′',b.end],['Дефицит L',b.L]].map(([name,v],i)=>`<div class="metric ${i===3&&v>1e-9?'bad':''}"><small>${name}</small><strong>${liveFmt(v)} <small style="display:inline">л</small></strong></div>`).join('');liveChart(b);
+}
+$('live-controls').addEventListener('input',updateLive);$('live-controls').addEventListener('submit',e=>{e.preventDefault();updateLive();});$('live-reset').onclick=()=>{$('live-demand').value=70;$('live-capacity').value=100;$('live-stock').value=0;updateLive();};updateLive();

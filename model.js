@@ -13,4 +13,10 @@ function balance(q,C,W0=0){
  return {rows,q:sum(q),U:sum(rows.map(r=>r.U)),L:sum(rows.map(r=>r.L)),O:sum(rows.map(r=>r.O)),W,peak:Math.max(...q),error:Math.max(...rows.map(r=>Math.abs(r.error)))};
 }
 function success(data,C){return data.runs[0].map((_,j)=>Math.max(...data.runs.map(row=>row[j]))).filter(x=>x<=C+1e-9).length/data.runs[0].length;}
-if(typeof module!=='undefined')module.exports={prepare,balance,success};
+// Оперативный баланс в абсолютных литрах, без возврата дренажа во время полива.
+function currentIrrigation(q,C,W){
+ if(![q,C,W].every(Number.isFinite)||q<0||C<=0||W<0||W>C)throw new RangeError('Недопустимые параметры');
+ const U=Math.min(Math.max(0,q-W),C-W),A=W+U,B=Math.min(q,A),L=Math.max(0,q-B),end=Math.max(0,A-B);
+ return {q,C,W,U,A,B,L,end,error:W+U-B-end};
+}
+if(typeof module!=='undefined')module.exports={prepare,balance,success,currentIrrigation};
